@@ -1,4 +1,4 @@
-﻿using CrudProjeto.Data;
+using CrudProjeto.Data;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -31,7 +31,11 @@ var app = builder.Build();
 app.UseSwagger();
 app.UseSwaggerUI();
 
-app.UseHttpsRedirection();
+// cria o banco e a tabela se ainda não existirem
+using (var scope = app.Services.CreateScope())
+    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();
+
+app.UseDefaultFiles(); // abre wwwroot/index.html
 app.UseStaticFiles();
 
 app.UseRouting();

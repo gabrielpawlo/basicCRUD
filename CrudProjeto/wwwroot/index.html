@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cadastro de usuários</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;background:#f5f6f8;color:#1d2330}
+form,table{background:#fff;border-radius:10px;padding:1rem;width:100%;box-sizing:border-box;margin-bottom:1rem}
+form{display:flex;flex-wrap:wrap;gap:.5rem}
+input{flex:1;min-width:160px;padding:.6rem;border:1px solid #ccd;border-radius:6px}
+button{padding:.5rem .9rem;border:0;border-radius:6px;background:#3457d5;color:#fff;cursor:pointer}
+button.sec{background:#e4e7ee;color:#1d2330}
+td,th{text-align:left;padding:.4rem;word-break:break-word}
+#msg{color:#b3261e;min-height:1.2em}
+</style>
+</head>
+<body>
+<h1>Cadastro de usuários</h1>
+<form id="form">
+  <input id="name" placeholder="Nome" maxlength="50" required>
+  <input id="email" type="email" placeholder="Email" maxlength="100" required>
+  <input id="senha" type="password" placeholder="Senha" maxlength="50" required>
+  <button id="salvar">Cadastrar</button>
+  <button type="button" class="sec" id="cancelar" hidden>Cancelar</button>
+</form>
+<p id="msg"></p>
+<input id="busca" placeholder="Buscar por nome ou email">
+<p id="total"></p>
+<table><thead><tr><th>Nome</th><th>Email</th><th>Desde</th><th></th></tr></thead><tbody id="lista"></tbody></table>
+<script>
+const $ = id => document.getElementById(id);
+let usuarios = [], editando = null;
+
+async function api(caminho = '', opcoes) {
+  const r = await fetch('/api/usuarios' + caminho, opcoes);
+  if (!r.ok) {
+    const texto = await r.text();
+    let erro = texto;
+    try { const j = JSON.parse(texto); erro = j.errors ? Object.values(j.errors).flat().join(' ') : j.title || j; } catch {}
+    throw new Error(erro || 'Erro ' + r.status);
+  }
+  return r.status === 204 ? null : r.json();
+}
+
+function desenhar() {
+  const q = $('busca').value.toLowerCase();
+  const filtrados = usuarios.filter(u => (u.name + ' ' + u.email).toLowerCase().includes(q));
+  $('total').textContent = filtrados.length + ' usuário(s)';
+  $('lista').replaceChildren(...filtrados.map(u => {
+    const tr = document.createElement('tr');
+    for (const v of [u.name, u.email, new Date(u.dataCadastro).toLocaleDateString('pt-BR')])
+      tr.insertCell().textContent = v;
+    const acoes = tr.insertCell();
+    const botao = (txt, fn) => {
+      const b = document.createElement('button');
+      b.textContent = txt; b.className = 'sec'; b.onclick = fn; acoes.append(b, ' ');
+    };
+    botao('Editar', () => editar(u));
+    botao('Excluir', async () => {
+      if (!confirm('Excluir ' + u.name + '?')) return;
+      try { await api('/' + u.id, { method: 'DELETE' }); if (editando === u.id) editar(null); await carregar(); }
+      catch (e) { $('msg').textContent = e.message; }
+    });
+    return tr;
+  }));
+}
+
+function editar(u) {
+  editando = u ? u.id : null;
+  $('form').reset();
+  if (u) { $('name').value = u.name; $('email').value = u.email; }
+  $('senha').required = !u;
+  $('senha').placeholder = u ? 'Nova senha (opcional)' : 'Senha';
+  $('salvar').textContent = u ? 'Salvar' : 'Cadastrar';
+  $('cancelar').hidden = !u;
+}
+
+async function carregar() {
+  try { usuarios = await api(); desenhar(); }
+  catch (e) { $('msg').textContent = 'Não foi possível carregar: ' + e.message; }
+}
+
+$('form').onsubmit = async ev => {
+  ev.preventDefault();
+  $('msg').textContent = '';
+  const dados = { name: $('name').value, email: $('email').value, senha: $('senha').value };
+  try {
+    await api(editando ? '/' + editando : '', {
+      method: editando ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dados)
+    });
+    editar(null);
+    await carregar();
+  } catch (e) { $('msg').textContent = e.message; }
+};
+$('cancelar').onclick = () => editar(null);
+$('busca').oninput = desenhar;
+carregar();
+</script>
+</body>
+</html>
